@@ -6,9 +6,9 @@ import pandas as pd
 COLUMN_MAP = {
     "manufacturer": r"manufacturer",
     "engine": r"engine.*ident|^engine$|engine name",
-    "engine_type": r"engine type|^type$",
+    "engine_type": r"eng(ine)?\.? ?type|^type$",
     "bypass_ratio": r"b/?p ratio|bypass",
-    "pressure_ratio": r"pressure ratio|pr \(|^pr$",
+    "pressure_ratio": r"pressure ratio|pr ratio|^pr$|pr \(",
     "rated_thrust_kn": r"rated (thrust|output)",
     "ff_takeoff": r"fuel flow.*(t/?o|take)",
     "ff_climb": r"fuel flow.*(c/?o|climb)",
@@ -16,10 +16,25 @@ COLUMN_MAP = {
     "ff_idle": r"fuel flow.*idle",
 }
 
+def _score(headers) -> int:
+    return sum(any(re.search(p, str(h), re.I) for h in headers) for p in COLUMN_MAP.values())
+
 def load_raw(path: str) -> pd.DataFrame:
-    if path.lower().endswith((".xlsx", ".xls")):
-        return pd.read_excel(path)
-    return pd.read_csv(path)
+    if not path.lower().endswith((".xlsx", ".xls")):
+        return pd.read_csv(path)
+    sheets = pd.read_excel(path, sheet_name=None, header=None)
+    best = (-1, None, 0)
+    for name, s in sheets.items():
+        for i in range(min(15, len(s))):
+            n = _score(s.iloc[i])
+            if n > best[0]:
+                best = (n, name, i)
+    n, name, i = best
+    print(f"Using sheet '{name}', header row {i} ({n}/{len(COLUMN_MAP)} columns matched)")
+    s = sheets[name]
+    df = s.iloc[i + 1:].copy()
+    df.columns = s.iloc[i].astype(str).str.strip()
+    return df.reset_index(drop=True)
 
 def clean(raw: pd.DataFrame) -> pd.DataFrame:
     found = {}
