@@ -1,28 +1,60 @@
-import numpy as np
+from __future__ import annotations
+
 import pandas as pd
-from aero import ingest, features, model
+import pytest
 
-def fake_databank(n=200, seed=0):
-    r = np.random.default_rng(seed)
-    return pd.DataFrame({
-        "Manufacturer": r.choice(["CFM", "GE", "RR", "PW"], n),
-        "Engine Identification": [f"E{i}" for i in range(n)],
-        "Engine Type": r.choice(["TF", "TJ"], n),
-        "BP Ratio": r.uniform(0.5, 12, n),
-        "Pressure Ratio (SLS)": r.uniform(10, 50, n),
-        "Rated Thrust (kN)": r.uniform(50, 500, n),
-        "Fuel Flow T/O (kg/sec)": r.uniform(.3, 3, n),
-        "Fuel Flow C/O (kg/sec)": r.uniform(.3, 2.5, n),
-        "Fuel Flow App (kg/sec)": r.uniform(.1, .9, n),
-        "Fuel Flow Idle (kg/sec)": r.uniform(.05, .3, n),
-    })
+from aero import features, ingest, model
+from run import DEFAULT_SOURCE, parse_args
 
-def test_clean_and_metric():
-    df = features.add_metric(ingest.clean(fake_databank()))
-    assert len(df) == 200
-    assert (df["fuel_per_kn"] > 0).all()
+pytestmark = pytest.mark.skipif(not DEFAULT_SOURCE.exists(), reason="databank not in data/")
 
-def test_model_runs():
-    df = features.add_metric(ingest.clean(fake_databank()))
-    _, r2_train, r2_test, top = model.fit_eval(df)
-    assert r2_train <= 1 and len(top) > 0
+
+@pytest.fixture(scope="module")
+def raw() -> pd.DataFrame:
+    return ingest.load_raw(DEFAULT_SOURCE)
+
+
+@pytest.fixture(scope="module")
+def featured(raw: pd.DataFrame) -> pd.DataFrame:
+    return features.add_metric(ingest.clean(raw))
+
+
+def test_clean_gives_one_positive_row_per_engine(featured: pd.DataFrame) -> None:
+    assert len(featured) > 400
+    assert featured["engine"].is_unique
+    assert featured["fuel_per_kn"].gt(0).all()
+
+
+def test_clean_drops_invalid_rows(raw: pd.DataFrame) -> None:
+    thrust = "Rated Thrust (kN)"
+    unique_engine = raw.loc[~raw["Engine Identification"].duplicated(keep=False)].index[0]
+    name = raw.loc[unique_engine, "Engine Identification"].strip()
+    dirty = raw.assign(**{thrust: raw[thrust].where(raw.index != unique_engine, -1)})
+    assert name in ingest.clean(raw)["engine"].values
+    assert name not in ingest.clean(dirty)["engine"].values
+
+
+def test_missing_column_raises(raw: pd.DataFrame) -> None:
+    with pytest.raises(ValueError, match="bypass_ratio"):
+        ingest.clean(raw.drop(columns="B/P Ratio"))
+
+
+def test_metric_matches_databank_lto_total(raw: pd.DataFrame, featured: pd.DataFrame) -> None:
+    official = raw.drop_duplicates("Engine Identification").set_index("Engine Identification")
+    official.index = official.index.str.strip()
+    both = featured.set_index("engine").join(official["Fuel LTO Cycle (kg)  "]).dropna()
+    relative_error = (both["lto_fuel_kg"] / both["Fuel LTO Cycle (kg)  "] - 1).abs()
+    assert relative_error.median() < 0.01
+    assert (relative_error < 0.05).mean() > 0.95
+
+
+def test_model_generalises(featured: pd.DataFrame) -> None:
+    result = model.fit_eval(featured)
+    assert result.r2_test > 0.9
+    assert 0 < len(result.top_coefficients) <= 10
+
+
+@pytest.mark.parametrize("argv", [[], ["--project", "p"]])
+def test_gcp_mode_requires_project_and_bucket(argv: list[str]) -> None:
+    with pytest.raises(SystemExit):
+        parse_args(argv)

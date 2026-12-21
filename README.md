@@ -1,14 +1,23 @@
 # Aero Analytics
-Aircraft engine fuel efficiency analysis (Python, GCP BigQuery + Cloud Storage, linear regression).
 
-Pipeline: local file -> Cloud Storage (raw/ and clean/) -> BigQuery load job -> SQL view computing the
-efficiency metric -> model trained on data read from BigQuery.
+Which aircraft engines burn the least fuel for the thrust they make? This project cleans the ICAO engine emissions data, scores each engine, and fits a simple model to see what drives the score.
 
-1. Download the ICAO Aircraft Engine Emissions Databank (hosted by EASA) into `data/`.
-2. `pip install -r requirements.txt` (use `requirements-gcp.txt` once you move to GCP)
-3. (GCP only) `./setup_gcp.sh <PROJECT_ID> <BUCKET>` (auth, enable APIs, create bucket + `aero` dataset)
-4. Local: `python run.py --source data/<file> --local`
-   GCP: `python run.py --source data/<file> --project <PROJECT_ID> --bucket <BUCKET>`
-   (add `--local` to skip GCP)
+The score is fuel burned in a standard landing and takeoff cycle, divided by rated thrust (kN), then log-transformed. Lower is better.
 
-Metric: LTO fuel burn (ICAO times-in-mode x fuel flow) per kN rated thrust, log-transformed.
+## Quick start
+
+1. The ICAO Aircraft Engine Emissions Databank (v32B, from EASA) is already in `data/`.
+2. `pip install -r requirements.txt`
+3. `python run.py --local`
+
+## Running on Google Cloud
+
+1. `pip install -r requirements-gcp.txt`
+2. `./setup_gcp.sh <PROJECT_ID> <BUCKET>`
+3. `python run.py --project <PROJECT_ID> --bucket <BUCKET>`
+
+The file goes to Cloud Storage, loads into BigQuery, gets scored by `sql/metric.sql`, and the model trains on the result.
+
+## Tests
+
+`python -m pytest -q`

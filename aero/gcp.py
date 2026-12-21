@@ -1,26 +1,43 @@
-"""GCP layer: Cloud Storage landing zone -> BigQuery load -> SQL transforms."""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from functools import cached_property
 from pathlib import Path
+
 import pandas as pd
 from google.cloud import bigquery, storage
 
-def upload_to_gcs(project: str, bucket: str, local_path: str, blob_path: str) -> str:
-    blob = storage.Client(project=project).bucket(bucket).blob(blob_path)
-    blob.upload_from_filename(local_path)
-    return f"gs://{bucket}/{blob_path}"
 
-def load_gcs_csv_to_bq(project: str, gcs_uri: str, table: str) -> int:
-    """table = 'dataset.table'. Load job runs inside BigQuery, reading straight from GCS."""
-    client = bigquery.Client(project=project)
-    cfg = bigquery.LoadJobConfig(
-        source_format=bigquery.SourceFormat.CSV, skip_leading_rows=1,
-        autodetect=True, write_disposition="WRITE_TRUNCATE")
-    client.load_table_from_uri(gcs_uri, f"{project}.{table}", job_config=cfg).result()
-    return client.get_table(f"{project}.{table}").num_rows
+@dataclass
+class Warehouse:
+    project: str
 
-def run_sql_file(project: str, sql_path: str, **fmt) -> None:
-    sql = Path(sql_path).read_text().format(project=project, **fmt)
-    bigquery.Client(project=project).query(sql).result()
+    @cached_property
+    def _gcs(self) -> storage.Client:
+        return storage.Client(project=self.project)
 
-def read_table(project: str, table: str) -> pd.DataFrame:
-    return bigquery.Client(project=project).query(
-        f"SELECT * FROM `{project}.{table}`").to_dataframe()
+    @cached_property
+    def _bq(self) -> bigquery.Client:
+        return bigquery.Client(project=self.project)
+
+    def upload(self, bucket: str, local_path: str | Path, blob_path: str) -> str:
+        self._gcs.bucket(bucket).blob(blob_path).upload_from_filename(str(local_path))
+        return f"gs://{bucket}/{blob_path}"
+
+    def load_csv(self, gcs_uri: str, table: str) -> int:
+        job_config = bigquery.LoadJobConfig(
+            source_format=bigquery.SourceFormat.CSV,
+            skip_leading_rows=1,
+            autodetect=True,
+            write_disposition=bigquery.WriteDisposition.WRITE_TRUNCATE,
+        )
+        destination = f"{self.project}.{table}"
+        self._bq.load_table_from_uri(gcs_uri, destination, job_config=job_config).result()
+        return self._bq.get_table(destination).num_rows
+
+    def run_sql_file(self, sql_path: str | Path, **params: str) -> None:
+        sql = Path(sql_path).read_text().format(project=self.project, **params)
+        self._bq.query(sql).result()
+
+    def read_table(self, table: str) -> pd.DataFrame:
+        return self._bq.query(f"SELECT * FROM `{self.project}.{table}`").to_dataframe()
