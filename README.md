@@ -6,7 +6,7 @@ The score is fuel burned in a standard landing and takeoff cycle, divided by rat
 
 ## Quick start
 
-1. The ICAO Aircraft Engine Emissions Databank (v32B, from EASA) is already in `data/`.
+1. Download the [ICAO Aircraft Engine Emissions Databank](https://www.easa.europa.eu/en/domains/environment/icao-aircraft-engine-emissions-databank) from EASA and put the `.xlsx` file in `data/`. It is not included in this repo. The project was built with v32B (`edb-emissions-databank_v32B__web_.xlsx`), which is the file name `run.py` looks for. If yours is named differently, add `--source data/<file>` to the run commands below.
 2. `pip install -r requirements.txt`
 3. `python run.py --local`
 
