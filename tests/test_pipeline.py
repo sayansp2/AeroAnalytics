@@ -26,3 +26,8 @@ def test_model_runs():
     df = features.add_metric(ingest.clean(fake_databank()))
     _, r2_train, r2_test, top = model.fit_eval(df)
     assert r2_train <= 1 and len(top) > 0
+
+def test_score_ignores_row_order():
+    df = features.add_metric(ingest.clean(fake_databank()))
+    shuffled = df.sample(frac=1, random_state=1)
+    assert np.isclose(model.fit_eval(df)[2], model.fit_eval(shuffled)[2])

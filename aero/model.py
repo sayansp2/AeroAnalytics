@@ -19,6 +19,8 @@ def build_pipeline() -> Pipeline:
     return Pipeline([("pre", pre), ("lr", LinearRegression())])
 
 def fit_eval(df: pd.DataFrame, seed: int = 42):
+    # BigQuery returns rows in no fixed order; sort so the split is reproducible.
+    df = df.sort_values("engine").reset_index(drop=True)
     X, y = df[NUM + CAT], df[TARGET]
     Xtr, Xte, ytr, yte = train_test_split(X, y, test_size=0.2, random_state=seed)
     pipe = build_pipeline().fit(Xtr, ytr)
