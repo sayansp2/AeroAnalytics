@@ -13,7 +13,7 @@ The score is fuel burned in a standard landing and takeoff cycle, divided by rat
 ## Running on Google Cloud
 
 1. `pip install -r requirements-gcp.txt`
-2. `./setup_gcp.sh <PROJECT_ID> <BUCKET>`
+2. `bash setup_gcp.sh <PROJECT_ID> <BUCKET>`
 3. `python run.py --project <PROJECT_ID> --bucket <BUCKET>`
 
 The file goes to Cloud Storage, loads into BigQuery, gets scored by `sql/metric.sql`, and the model trains on the result.

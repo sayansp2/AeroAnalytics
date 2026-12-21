@@ -35,6 +35,8 @@ def build_pipeline() -> Pipeline:
 
 
 def fit_eval(df: pd.DataFrame, seed: int = 42, top_n: int = 10) -> FitResult:
+    # BigQuery returns rows in no fixed order; sort so the split is reproducible.
+    df = df.sort_values("engine").reset_index(drop=True)
     X_train, X_test, y_train, y_test = train_test_split(
         df[NUMERIC + CATEGORICAL], df[TARGET], test_size=0.2, random_state=seed
     )

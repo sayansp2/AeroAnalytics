@@ -26,6 +26,9 @@ def load_raw(path):
 
 
 def clean(raw):
+    missing = [name for col, name in COLUMNS.items() if col not in raw.columns]
+    if missing:
+        raise ValueError(f"missing columns: {missing}")
     df = raw[list(COLUMNS)].rename(columns=COLUMNS)
     for col in NUMBERS:
         df[col] = pd.to_numeric(df[col], errors="coerce")
